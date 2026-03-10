@@ -25,12 +25,7 @@ class ComicProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addComic(
-    String folderPath, {
-    String? customName,
-    bool isMultiChapter = false,
-  }) async {
-    // 1. 设置加载状态，让主页知道在忙
+  Future<void> addComic(String folderPath, {String? customName}) async {
     _isLoading = true;
     notifyListeners();
 
@@ -45,34 +40,29 @@ class ComicProvider with ChangeNotifier {
           : p.basename(folderPath);
       final String id = const Uuid().v4();
 
-      // 2. 扫描封面（异步扫描，不卡UI）
+      // 扫描封面：取当前目录第一张图片
       String? coverPath;
       final List<FileSystemEntity> entities = await directory.list().toList();
-
-      // 深度扫描逻辑：如果是多章节模式，尝试进子目录找第一张图做封面
-      for (var entity in entities) {
-        if (entity is File) {
-          final ext = p.extension(entity.path).toLowerCase();
-          if (['.jpg', '.jpeg', '.png', '.webp'].contains(ext)) {
-            coverPath = entity.path;
-            break;
-          }
-        } else if (entity is Directory && coverPath == null) {
-          // 在第一个子文件夹里找图
-          try {
-            final subEntities = await entity.list().toList();
-            for (var sub in subEntities) {
-              if (sub is File) {
-                final ext = p.extension(sub.path).toLowerCase();
-                if (['.jpg', '.jpeg', '.png', '.webp'].contains(ext)) {
-                  coverPath = sub.path;
-                  break;
-                }
-              }
-            }
-          } catch (_) {}
-        }
-      }
+      // 排序后取第一张，保证是自然顺序里的第一页
+      final images =
+          entities
+              .whereType<File>()
+              .where(
+                (f) => [
+                  '.jpg',
+                  '.jpeg',
+                  '.png',
+                  '.webp',
+                ].contains(p.extension(f.path).toLowerCase()),
+              )
+              .toList()
+            ..sort(
+              (a, b) => SortUtils.compareNatural(
+                p.basename(a.path),
+                p.basename(b.path),
+              ),
+            );
+      if (images.isNotEmpty) coverPath = images.first.path;
 
       final newComic = Comic(
         id: id,
@@ -83,7 +73,6 @@ class ComicProvider with ChangeNotifier {
         lastReadDate: DateTime.now(),
       );
 
-      // 3. 插入数据并持久化
       _comics.insert(0, newComic);
       await StorageService.saveComics(_comics);
       debugPrint('漫画已保存: $name');
@@ -91,7 +80,6 @@ class ComicProvider with ChangeNotifier {
       debugPrint('ComicProvider.addComic 报错: $e');
       rethrow;
     } finally {
-      // 4. 无论成功失败，恢复加载状态并通知 UI 刷新
       _isLoading = false;
       notifyListeners();
     }
@@ -101,42 +89,18 @@ class ComicProvider with ChangeNotifier {
     final directory = Directory(comic.path);
     if (!await directory.exists()) return [];
 
-    List<Chapter> chapters = [];
+    // 只扫当前目录的图片，不深入子目录
+    final images = await _getImagesInDirectory(directory);
+    if (images.isEmpty) return [];
 
-    // 扫描根目录图片
-    final imagesInRoot = await _getImagesInDirectory(directory);
-    if (imagesInRoot.isNotEmpty) {
-      chapters.add(
-        Chapter(
-          id: comic.id,
-          title: comic.title,
-          path: comic.path,
-          pagePaths: imagesInRoot,
-        ),
-      );
-    }
-
-    // 扫描子目录（章节）
-    final entities = await directory.list().toList();
-    for (var entity in entities) {
-      if (entity is Directory) {
-        final images = await _getImagesInDirectory(entity);
-        if (images.isNotEmpty) {
-          chapters.add(
-            Chapter(
-              id: const Uuid().v4(),
-              title: p.basename(entity.path),
-              path: entity.path,
-              pagePaths: images,
-            ),
-          );
-        }
-      }
-    }
-
-    // 排序
-    chapters.sort((a, b) => SortUtils.compareNatural(a.title, b.title));
-    return chapters;
+    return [
+      Chapter(
+        id: comic.id,
+        title: comic.title,
+        path: comic.path,
+        pagePaths: images,
+      ),
+    ];
   }
 
   Future<List<String>> _getImagesInDirectory(Directory dir) async {

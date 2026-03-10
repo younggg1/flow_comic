@@ -164,46 +164,10 @@ class HomePage extends StatelessWidget {
   }
 
   void _showAddOptions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (sheetContext) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              '选择导入模式',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.folder_open),
-            title: const Text('添加单章漫画'),
-            subtitle: const Text('文件夹里直属就是图片'),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _importComic(context, isMultiChapter: false);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.create_new_folder_outlined),
-            title: const Text('添加多章漫画'),
-            subtitle: const Text('文件夹下包含多个话/章节'),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _importComic(context, isMultiChapter: true);
-            },
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
+    _importComic(context);
   }
 
-  Future<void> _importComic(
-    BuildContext context, {
-    required bool isMultiChapter,
-  }) async {
+  Future<void> _importComic(BuildContext context) async {
     // 权限检查
     if (io.Platform.isAndroid) {
       final status = await Permission.manageExternalStorage.request();
@@ -218,7 +182,6 @@ class HomePage extends StatelessWidget {
     }
 
     try {
-      // 1. 启动内置文件浏览器
       final String? selectedPath = await Navigator.push<String>(
         context,
         MaterialPageRoute(
@@ -226,26 +189,18 @@ class HomePage extends StatelessWidget {
         ),
       );
 
-      if (selectedPath == null || !context.mounted) {
-        debugPrint('选择取消或 context 不再挂载');
-        return;
-      }
+      if (selectedPath == null || !context.mounted) return;
 
-      // 埋点点 1：路径回传
+      // 路径回传提示
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已选中目录: ${p.basename(selectedPath)}'),
+          content: Text('已选中: ${p.basename(selectedPath)}'),
           duration: const Duration(seconds: 1),
         ),
       );
 
-      // 2. 稍微延迟等待路径弹窗消失，准备弹命名框
       await Future.delayed(const Duration(milliseconds: 300));
-
       if (!context.mounted) return;
-
-      // 埋点点 2：准备对话框
-      debugPrint('准备对话框: $selectedPath');
 
       String defaultName = p.basename(selectedPath);
       if (defaultName.isEmpty || defaultName == '0') defaultName = '未命名漫画';
@@ -277,17 +232,10 @@ class HomePage extends StatelessWidget {
       );
 
       if (customName != null && context.mounted) {
-        // 埋点点 3：开始调用 Provider
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('后台正在扫描，主页将进入加载状态...')));
-
         await context.read<ComicProvider>().addComic(
           selectedPath,
           customName: customName,
-          isMultiChapter: isMultiChapter,
         );
-
         if (context.mounted) {
           ScaffoldMessenger.of(
             context,
@@ -295,11 +243,10 @@ class HomePage extends StatelessWidget {
         }
       }
     } catch (e) {
-      debugPrint('导入流程意外终止: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('错误提示: $e')));
+        ).showSnackBar(SnackBar(content: Text('导入出错: $e')));
       }
     }
   }
