@@ -6,6 +6,7 @@ import '../../providers/comic_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../models/comic.dart';
 import '../reader/reader_page.dart';
+import '../reader/zip_reader_page.dart';
 import 'package:path/path.dart' as p;
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../../widgets/file_browser_dialog.dart';
@@ -191,7 +192,20 @@ class HomePage extends StatelessWidget {
 
       if (selectedPath == null || !context.mounted) return;
 
-      // 路径回传提示
+      // 检测是否为 ZIP/CBZ 压缩包 → 直接打开 ZipReaderPage
+      final ext = p.extension(selectedPath).toLowerCase();
+      if (ext == '.zip' || ext == '.cbz') {
+        if (!context.mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ZipReaderPage(zipPath: selectedPath),
+          ),
+        );
+        return; // 不需要走下面的"导入到书库"流程
+      }
+
+      // 普通文件夹：显示提示并走命名+入库流程
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('已选中: ${p.basename(selectedPath)}'),

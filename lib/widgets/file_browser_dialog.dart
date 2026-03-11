@@ -39,7 +39,7 @@ class _FileBrowserDialogState extends State<FileBrowserDialog> {
         _entities = list.where((e) {
           if (e is Directory) return !p.basename(e.path).startsWith('.');
           final ext = p.extension(e.path).toLowerCase();
-          return ['.jpg', '.jpeg', '.png', '.webp'].contains(ext);
+          return ['.jpg', '.jpeg', '.png', '.webp', '.zip', '.cbz'].contains(ext);
         }).toList();
 
         // 排序：文件夹在前，文件名自然排序
@@ -111,26 +111,41 @@ class _FileBrowserDialogState extends State<FileBrowserDialog> {
                 itemBuilder: (context, index) {
                   final entity = _entities[index];
                   final isDir = entity is Directory;
+                  final ext = isDir ? '' : p.extension(entity.path).toLowerCase();
+                  final isArchive = ['.zip', '.cbz'].contains(ext);
                   return ListTile(
                     leading: Icon(
-                      isDir ? Icons.folder : Icons.image,
+                      isDir
+                          ? Icons.folder
+                          : isArchive
+                              ? Icons.folder_zip_outlined
+                              : Icons.image,
                       color: isDir
                           ? theme.colorScheme.primary
-                          : theme.colorScheme.outline,
+                          : isArchive
+                              ? theme.colorScheme.secondary
+                              : theme.colorScheme.outline,
                     ),
                     title: Text(p.basename(entity.path)),
                     subtitle: isDir
                         ? null
                         : Text(
-                            '${(File(entity.path).lengthSync() / 1024).toStringAsFixed(1)} KB',
+                            isArchive ? 'ZIP 漫画包' : '',
                           ),
+                    trailing: isArchive
+                        ? const Icon(Icons.play_circle_outline, size: 20)
+                        : null,
                     onTap: () {
                       if (isDir) {
                         setState(() => _currentDirectory = entity);
                         _loadDirectory();
+                      } else if (isArchive) {
+                        // 不管什么模式，点 zip 直接返回路径
+                        Navigator.pop(context, entity.path);
                       } else {
-                        if (!widget.selectFolder)
+                        if (!widget.selectFolder) {
                           Navigator.pop(context, entity.path);
+                        }
                       }
                     },
                   );
